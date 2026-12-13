@@ -40,7 +40,7 @@
 <body>
 <div id="game"></div>
 <div id="hud">
- <div id="brand" class="panel">TITANFALL PROTOCOL <span style="color:#8caab5">/ 3D FIELD TEST / V10</span></div>
+ <div id="brand" class="panel">TITANFALL PROTOCOL <span style="color:#8caab5">/ 3D FIELD TEST / V11</span></div>
  <div id="mission" class="panel"><strong>OPERATION: DEAD SIGNAL</strong>ATLAS-7 / ASSAULT FRAME</div>
  <div id="status" class="panel">ARMOR <span id="armorText">100%</span><div class="bar"><i id="armorBar"></i></div><div id="enemyCount">HOSTILES: 5</div></div>
  <div id="reticle"></div>
@@ -48,7 +48,7 @@
   <div id="readout" class="panel">FRAME: <b>ATLAS-7</b><br>WEAPON: <b>DUAL AUTOCANNON</b><br>MODE: <b id="mode">STANDBY</b></div>
   <div id="controls"><div class="control" id="move">MOVE</div><div class="control" id="look">AIM</div><div class="control" id="fire">FIRE</div></div>
  </div>
- <div id="buildtag" style="position:fixed;top:8px;right:10px;z-index:20;color:#d8f4ff;font:10px monospace;letter-spacing:1px;opacity:.8;pointer-events:none">CAMERA-RELATIVE CONTROLS V10</div>
+ <div id="buildtag" style="position:fixed;top:8px;right:10px;z-index:20;color:#d8f4ff;font:10px monospace;letter-spacing:1px;opacity:.8;pointer-events:none">CAMERA-ALIGNED MECH FACING V11</div>
 <div id="hint">LEFT: CAMERA-RELATIVE MOVE · RIGHT: TURN / AIM · FIRE: SHOOT</div>
  <button id="deploy">DEPLOY MECH</button>
 </div>
@@ -193,7 +193,8 @@ function update(dt,t){if(!deployed)return;gamepad(dt);aimYaw+=lookInput.x*dt*2.0
  moveVelocity.lerp(desiredVelocity,1-Math.exp(-accel*dt));
  player.position.addScaledVector(moveVelocity,dt);
  player.position.x=THREE.MathUtils.clamp(player.position.x,-92,92);player.position.z=THREE.MathUtils.clamp(player.position.z,-92,92);
- if(moveVelocity.lengthSq()>.12)player.rotation.y=dampAngle(player.rotation.y,Math.atan2(moveVelocity.x,-moveVelocity.z),4.2,dt);
+ // Keep Atlas-7's torso facing aligned with the camera/aim yaw, even while strafing.
+ player.rotation.y=dampAngle(player.rotation.y,aimYaw,7.0,dt);
  player.position.y=Math.abs(Math.sin(t*6.5))*Math.min(.055,moveVelocity.length()*.008);
  aimDirection.set(Math.sin(aimYaw)*Math.cos(heading),Math.sin(heading),-Math.cos(aimYaw)*Math.cos(heading)).normalize();
  fireTimer-=dt;if((firing||keys.KeyF)&&fireTimer<=0){const muzzle=player.position.clone().add(new THREE.Vector3(0,3.45,0)).addScaledVector(cameraForward,1.25).addScaledVector(cameraRight,.7);const target=camera.position.clone().addScaledVector(aimDirection,80);projectile(muzzle,target,false);fireTimer=.17;}
