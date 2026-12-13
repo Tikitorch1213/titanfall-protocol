@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#101820">
+<title>TITANFALL PROTOCOL — Browser Prototype</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#101820;font-family:system-ui,-apple-system,Segoe UI,sans-serif;touch-action:none}
+canvas{display:block;width:100vw;height:100dvh;background:#18242a}
+#hud{position:fixed;inset:0;pointer-events:none;color:#e8f1ee;text-shadow:0 2px 5px #000}
+.panel{background:linear-gradient(135deg,#10202add,#172b30cc);border:1px solid #83b5a477;box-shadow:0 5px 18px #0008;padding:10px 13px;clip-path:polygon(0 0,calc(100% - 12px) 0,100% 12px,100% 100%,0 100%)}
+#brand{position:absolute;left:14px;top:12px;font-weight:900;letter-spacing:.15em;font-size:13px;color:#b7d9ce}
+#mission{position:absolute;left:14px;top:46px;max-width:235px;font-size:12px;line-height:1.35}
+#status{position:absolute;right:14px;top:12px;text-align:right;font-size:12px;min-width:150px}
+#healthWrap{height:8px;background:#263a3b;margin-top:6px;border:1px solid #64847b}
+#health{height:100%;width:100%;background:linear-gradient(90deg,#d58b47,#e9d07a)}
+#bottom{position:absolute;left:14px;bottom:14px;display:flex;gap:8px;align-items:end}
+.stat{font-size:10px;color:#9bb8ae;letter-spacing:.12em}.value{font-size:18px;font-weight:800;color:#f3f5e9}
+#objective{position:absolute;left:50%;top:15px;transform:translateX(-50%);font-size:11px;letter-spacing:.14em;text-align:center;color:#d3e5dc}
+#hint{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);font-size:11px;color:#b8c9c2;text-align:center;white-space:nowrap}
+#overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#20343bdc,#081116f2);color:#eef5f0;padding:22px;z-index:5}
+#card{max-width:560px;width:100%;padding:25px;border:1px solid #83b5a4aa;background:#101e24f2;box-shadow:0 18px 70px #000b}
+h1{font-size:clamp(28px,7vw,48px);line-height:.95;letter-spacing:.08em;margin:0 0 9px}
+.kicker{font-size:11px;letter-spacing:.22em;color:#a5c9bb;font-weight:800}
+p{color:#c3d2cc;line-height:1.5;font-size:14px}
+button{border:1px solid #b6d9ca;background:#b6d9ca;color:#122027;padding:13px 20px;font-weight:900;letter-spacing:.12em;font-size:12px}
+#start{width:100%;margin-top:10px}
+.small{font-size:11px;color:#92a9a0}
+#touch{position:fixed;inset:0;pointer-events:none;z-index:3;display:none}
+.pad{position:absolute;bottom:26px;width:122px;height:122px;border-radius:50%;border:1px solid #d5eee055;background:#d5eee015;pointer-events:auto;touch-action:none}
+#movePad{left:22px}#aimPad{right:22px}
+.knob{position:absolute;width:44px;height:44px;border-radius:50%;background:#c5e5d655;border:1px solid #e2fff088;left:39px;top:39px}
+#fire{position:absolute;right:145px;bottom:45px;width:66px;height:66px;border-radius:50%;background:#d58b4777;border:1px solid #f6c78c;pointer-events:auto;color:white;font-weight:900}
+@media (pointer:coarse){#touch{display:block}#hint{bottom:165px;white-space:normal;width:80%}}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud">
+ <div id="brand">TITANFALL PROTOCOL <span style="color:#72998c">/ FIELD TEST 01</span></div>
+ <div id="mission" class="panel"><b>OPERATION: DEAD SIGNAL</b><br>Secure the relay district. Neutralize hostile autonomous armor.</div>
+ <div id="objective">HOSTILES REMAINING: <b id="remaining">5</b></div>
+ <div id="status" class="panel"><b>ATLAS-7 / ASSAULT FRAME</b><div class="stat">ARMOR INTEGRITY</div><div id="healthWrap"><div id="health"></div></div><div style="margin-top:6px">WEAPON: <b>30MM AUTOCANNON</b></div></div>
+ <div id="bottom"><div class="panel"><div class="stat">TARGETS DESTROYED</div><div class="value" id="kills">00</div></div><div class="panel"><div class="stat">AMMO</div><div class="value" id="ammo">∞</div></div></div>
+ <div id="hint">WASD / LEFT STICK: MOVE &nbsp; • &nbsp; MOUSE / RIGHT STICK: AIM &nbsp; • &nbsp; CLICK / RT: FIRE</div>
+</div>
+<div id="touch">
+ <div class="pad" id="movePad"><div class="knob"></div></div>
+ <div class="pad" id="aimPad"><div class="knob"></div></div>
+ <button id="fire">FIRE</button>
+</div>
+<div id="overlay"><div id="card">
+ <div class="kicker">ORIGINAL BROWSER GAME • PROTOTYPE 0.1</div>
+ <h1>TITANFALL<br>PROTOCOL</h1>
+ <p>You are the pilot of the Atlas-7, an assault-class walking weapons platform. A hostile machine network has seized the relay district. Break through the enemy armor and bring the signal tower back online.</p>
+ <p><b>Controls:</b> WASD to move, mouse to aim, click to fire. Xbox controller: left stick to move, right stick to aim, right trigger or A to fire. Touch controls are available on phones.</p>
+ <p class="small">This is an original, early gameplay prototype. Best experienced in landscape orientation. Connect your Bluetooth controller before starting.</p>
+ <button id="start">DEPLOY ATLAS-7</button>
+</div></div>
+<script>
+(()=>{
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+let W=0,H=0,dpr=1;
+function resize(){dpr=Math.min(devicePixelRatio||1,2);W=innerWidth;H=innerHeight;canvas.width=W*dpr;canvas.height=H*dpr;ctx.setTransform(dpr,0,0,dpr,0,0)}
+addEventListener('resize',resize);resize();
+const world={w:2200,h:1700};
+const player={x:1100,y:850,a:0,hp:100,speed:205,cool:0,hit:0};
+let enemies=[],shots=[],enemyShots=[],particles=[],buildings=[],kills=0,started=false,won=false,lost=false,last=0,shake=0;
+const rand=(a,b)=>a+Math.random()*(b-a),clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+for(let i=0;i<34;i++){let x=rand(120,world.w-120),y=rand(120,world.h-120);if(Math.hypot(x-player.x,y-player.y)<260){i--;continue}buildings.push({x,y,w:rand(70,145),h:rand(65,135),tone:Math.floor(rand(0,3)),hp:2})}
+for(let i=0;i<5;i++){let a=i*Math.PI*2/5;enemies.push({x:clamp(player.x+Math.cos(a)*rand(390,600),100,world.w-100),y:clamp(player.y+Math.sin(a)*rand(390,600),100,world.h-100),a:0,hp:100,cool:rand(.5,2),speed:rand(55,80),flash:0})}
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if([' ','arrowup','arrowdown','arrowleft','arrowright'].includes(e.key.toLowerCase()))e.preventDefault()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+let mouse={x:W/2,y:H/2,down:false};canvas.addEventListener('pointermove',e=>{mouse.x=e.clientX;mouse.y=e.clientY});canvas.addEventListener('pointerdown',()=>mouse.down=true);addEventListener('pointerup',()=>mouse.down=false);
+let moveTouch={x:0,y:0},aimTouch={x:0,y:0},touchFire=false;
+function setupPad(id,state){const el=document.getElementById(id),knob=el.querySelector('.knob');let active=null;
+function update(e){const r=el.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,len=Math.hypot(dx,dy),m=Math.min(39,len),x=len?dx/len*m:0,y=len?dy/len*m:0;knob.style.transform=`translate(${x}px,${y}px)`;state.x=x/39;state.y=y/39}
+el.addEventListener('pointerdown',e=>{active=e.pointerId;el.setPointerCapture(active);update(e)});
+el.addEventListener('pointermove',e=>{if(e.pointerId===active)update(e)});
+function end(e){if(e.pointerId!==active)return;active=null;state.x=state.y=0;knob.style.transform='translate(0,0)'}
+el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end)}
+setupPad('movePad',moveTouch);setupPad('aimPad',aimTouch);
+const fireBtn=document.getElementById('fire');fireBtn.addEventListener('pointerdown',e=>{e.preventDefault();touchFire=true});addEventListener('pointerup',()=>touchFire=false);
+function gamepad(){let pads=navigator.getGamepads?navigator.getGamepads():[];for(let p of pads){if(!p)continue;let dz=v=>Math.abs(v)<.16?0:v;return {mx:dz(p.axes[0]||0),my:dz(p.axes[1]||0),ax:dz(p.axes[2]||0),ay:dz(p.axes[3]||0),fire:(p.buttons[7]?.value||0)>.25||p.buttons[0]?.pressed}}return null}
+function spawnShot(x,y,a,owner){let speed=owner==='p'?620:270;let s={x,y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,life:owner==='p'?1.5:3,owner};(owner==='p'?shots:enemyShots).push(s)}
+function burst(x,y,color,n=10){for(let i=0;i<n;i++){let a=rand(0,Math.PI*2),s=rand(30,220);particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:rand(.2,.7),max:.7,color,size:rand(2,6)})}}
+function fire(){if(player.cool<=0){spawnShot(player.x+Math.cos(player.a)*34,player.y+Math.sin(player.a)*34,player.a,'p');player.cool=.16;burst(player.x+Math.cos(player.a)*40,player.y+Math.sin(player.a)*40,'#ffd18b',3)}}
+function collides(x,y,r){for(let b of buildings){if(x+r>b.x-b.w/2&&x-r<b.x+b.w/2&&y+r>b.y-b.h/2&&y-r<b.y+b.h/2)return true}return false}
+function update(dt){
+ if(!started||won||lost)return;
+ const gp=gamepad();
+ let mx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),my=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);
+ if(gp){mx=gp.mx;my=gp.my} if(Math.hypot(moveTouch.x,moveTouch.y)>.1){mx=moveTouch.x;my=moveTouch.y}
+ let ml=Math.hypot(mx,my);if(ml>1){mx/=ml;my/=ml}
+ let nx=player.x+mx*player.speed*dt,ny=player.y+my*player.speed*dt;
+ if(!collides(nx,player.y,24))player.x=clamp(nx,35,world.w-35);
+ if(!collides(player.x,ny,24))player.y=clamp(ny,35,world.h-35);
+ if(Math.hypot(mx,my)>.1&&!(gp&&Math.hypot(gp.ax,gp.ay)>.2)&&Math.hypot(aimTouch.x,aimTouch.y)<.2)player.a=Math.atan2(my,mx);
+ const camX=player.x-W/2,camY=player.y-H/2;
+ if(gp&&Math.hypot(gp.ax,gp.ay)>.2)player.a=Math.atan2(gp.ay,gp.ax);
+ else if(Math.hypot(aimTouch.x,aimTouch.y)>.2)player.a=Math.atan2(aimTouch.y,aimTouch.x);
+ else if(mouse.down||!('ontouchstart'in window))player.a=Math.atan2(mouse.y-H/2,mouse.x-W/2);
+ player.cool-=dt;if(mouse.down||keys[' ']||touchFire||(gp&&gp.fire))fire();
+ for(let e of enemies){if(e.hp<=0)continue;let dx=player.x-e.x,dy=player.y-e.y,d=Math.hypot(dx,dy);e.a=Math.atan2(dy,dx);if(d>210){let tx=e.x+dx/d*e.speed*dt,ty=e.y+dy/d*e.speed*dt;if(!collides(tx,e.y,23))e.x=tx;if(!collides(e.x,ty,23))e.y=ty}e.cool-=dt;if(e.cool<=0&&d<650){spawnShot(e.x+Math.cos(e.a)*28,e.y+Math.sin(e.a)*28,e.a,'e');e.cool=rand(1.1,1.8)}}
+ for(let arr of [shots,enemyShots])for(let s of arr){s.x+=s.vx*dt;s.y+=s.vy*dt;s.life-=dt}
+ for(let s of shots){if(s.life<=0)continue;for(let e of enemies){if(e.hp>0&&Math.hypot(s.x-e.x,s.y-e.y)<29){e.hp-=35;e.flash=.12;s.life=0;burst(s.x,s.y,'#f5b86b',5);if(e.hp<=0){kills++;burst(e.x,e.y,'#e66e48',30);shake=9}break}}}
+ for(let s of enemyShots){if(s.life>0&&Math.hypot(s.x-player.x,s.y-player.y)<27){s.life=0;player.hp-=9;player.hit=.18;shake=5;burst(s.x,s.y,'#e76b55',7)}}
+ shots=shots.filter(s=>s.life>0&&s.x>0&&s.y>0&&s.x<world.w&&s.y<world.h);enemyShots=enemyShots.filter(s=>s.life>0);
+ for(let p of particles){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=Math.pow(.05,dt);p.vy*=Math.pow(.05,dt);p.life-=dt}
+ particles=particles.filter(p=>p.life>0);player.hit=Math.max(0,player.hit-dt);shake=Math.max(0,shake-dt*24);
+ document.getElementById('remaining').textContent=enemies.filter(e=>e.hp>0).length;document.getElementById('kills').textContent=String(kills).padStart(2,'0');document.getElementById('health').style.width=clamp(player.hp,0,100)+'%';
+ if(enemies.every(e=>e.hp<=0)){won=true;showEnd(true)}if(player.hp<=0){lost=true;showEnd(false)}
+}
+function mech(x,y,a,color,scale=1,isPlayer=false,flash=0){
+ ctx.save();ctx.translate(x,y);ctx.rotate(a);ctx.scale(scale,scale);
+ // shadow and feet
+ ctx.fillStyle='#07101499';ctx.beginPath();ctx.ellipse(0,13,35,25,0,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#26373a';ctx.fillRect(-23,-25,17,18);ctx.fillRect(-23,12,17,18);
+ ctx.fillStyle='#53686a';ctx.fillRect(-25,-27,20,15);ctx.fillRect(-25,12,20,15);
+ ctx.fillStyle=color;ctx.fillRect(-16,-20,36,40);
+ ctx.fillStyle=flash?'#fff0c8':'#829b92';ctx.fillRect(-12,-17,28,34);
+ ctx.fillStyle='#1c2b30';ctx.fillRect(5,-11,14,22);
+ ctx.fillStyle=isPlayer?'#e8bc70':'#e06d58';ctx.fillRect(12,-6,7,12);
+ ctx.fillStyle='#34494c';ctx.fillRect(-6,-28,22,13);
+ ctx.fillStyle='#9dc8b8';ctx.fillRect(8,-25,8,5);
+ // autocannon
+ ctx.fillStyle='#18272c';ctx.fillRect(8,-34,34,10);ctx.fillStyle='#718985';ctx.fillRect(31,-32,15,6);
+ ctx.fillStyle='#17272c';ctx.fillRect(8,24,34,10);ctx.fillStyle='#718985';ctx.fillRect(31,26,15,6);
+ ctx.restore()
+}
+function draw(){
+ ctx.clearRect(0,0,W,H);let cx=clamp(player.x-W/2,0,world.w-W),cy=clamp(player.y-H/2,0,world.h-H);if(world.w<W)cx=world.w/2-W/2;if(world.h<H)cy=world.h/2-H/2;
+ ctx.save();if(shake>0)ctx.translate(rand(-shake,shake),rand(-shake,shake));ctx.translate(-cx,-cy);
+ ctx.fillStyle='#263438';ctx.fillRect(0,0,world.w,world.h);
+ // road grid
+ ctx.strokeStyle='#405052';ctx.lineWidth=2;for(let x=0;x<world.w;x+=110){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,world.h);ctx.stroke()}for(let y=0;y<world.h;y+=110){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(world.w,y);ctx.stroke()}
+ ctx.strokeStyle='#7b8d7b';ctx.setLineDash([18,22]);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(0,850);ctx.lineTo(world.w,850);ctx.stroke();ctx.setLineDash([]);
+ for(let b of buildings){ctx.fillStyle='#111d22';ctx.fillRect(b.x-b.w/2+8,b.y-b.h/2+10,b.w,b.h);ctx.fillStyle=['#39494b','#465356','#344448'][b.tone];ctx.fillRect(b.x-b.w/2,b.y-b.h/2,b.w,b.h);ctx.fillStyle='#71847e';ctx.fillRect(b.x-b.w/2+7,b.y-b.h/2+7,b.w-14,5);ctx.fillStyle='#243338';for(let wx=b.x-b.w/2+14;wx<b.x+b.w/2-8;wx+=22)for(let wy=b.y-b.h/2+22;wy<b.y+b.h/2-8;wy+=24)ctx.fillRect(wx,wy,7,9)}
+ for(let s of shots){ctx.fillStyle='#ffd18b';ctx.beginPath();ctx.arc(s.x,s.y,5,0,Math.PI*2);ctx.fill();ctx.fillStyle='#ff9c4c55';ctx.beginPath();ctx.arc(s.x,s.y,11,0,Math.PI*2);ctx.fill()}
+ for(let s of enemyShots){ctx.fillStyle='#ff6c5b';ctx.beginPath();ctx.arc(s.x,s.y,5,0,Math.PI*2);ctx.fill()}
+ for(let e of enemies)if(e.hp>0){mech(e.x,e.y,e.a,'#754d49',1,false,e.flash>0);ctx.fillStyle='#1b2528';ctx.fillRect(e.x-25,e.y-48,50,5);ctx.fillStyle='#d66d5b';ctx.fillRect(e.x-25,e.y-48,50*e.hp/100,5)}
+ mech(player.x,player.y,player.a,'#728c83',1.12,true);
+ for(let p of particles){ctx.globalAlpha=clamp(p.life/p.max,0,1);ctx.fillStyle=p.color;ctx.fillRect(p.x,p.y,p.size,p.size);ctx.globalAlpha=1}
+ ctx.restore();
+ // subtle reticle
+ ctx.strokeStyle='#e4eadb99';ctx.lineWidth=1;ctx.beginPath();ctx.arc(W/2+Math.cos(player.a)*105,H/2+Math.sin(player.a)*105,10,0,Math.PI*2);ctx.moveTo(W/2+Math.cos(player.a)*88,H/2+Math.sin(player.a)*88);ctx.lineTo(W/2+Math.cos(player.a)*122,H/2+Math.sin(player.a)*122);ctx.stroke();
+}
+function showEnd(success){document.getElementById('overlay').style.display='flex';document.getElementById('card').innerHTML=`<div class="kicker">FIELD TEST 01 • DEBRIEF</div><h1>${success?'DISTRICT SECURED':'FRAME DISABLED'}</h1><p>${success?'The hostile armor is down. The relay district is back under friendly control.':'The Atlas-7 has been disabled. The district remains contested.'}</p><p><b>HOSTILES DESTROYED: ${kills} / 5</b></p><button id="restart" style="width:100%">REDEPLOY</button>`;document.getElementById('restart').onclick=()=>location.reload()}
+document.getElementById('start').onclick=()=>{started=true;document.getElementById('overlay').style.display='none';last=performance.now()};
+function frame(t){let dt=Math.min((t-last)/1000||0,.033);last=t;update(dt);draw();requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
