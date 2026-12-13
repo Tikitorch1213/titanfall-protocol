@@ -102,6 +102,11 @@ const shots=[],enemyShots=[];
 function projectile(from,to,hostile=false){const dir=new THREE.Vector3().subVectors(to,from).normalize();const mesh=new THREE.Mesh(new THREE.SphereGeometry(.13,8,8),hostile?redGlow:glow);mesh.position.copy(from);scene.add(mesh);(hostile?enemyShots:shots).push({mesh,dir,speed:hostile?25:65,life:2,hostile});}
 let deployed=false,armorHP=100,kills=0,fireTimer=0,heading=0,aimYaw=0,moveInput={x:0,y:0},lookInput={x:0,y:0},touches={},last=performance.now(),gameOver=false;
 const cameraTarget=new THREE.Vector3(),desiredCam=new THREE.Vector3(),forward=new THREE.Vector3(),right=new THREE.Vector3(),clock=new THREE.Clock();
+// Three.js 0.160 has no MathUtils.dampAngle; use this local angle smoother.
+function dampAngle(current,target,lambda,dt){
+ const delta=Math.atan2(Math.sin(target-current),Math.cos(target-current));
+ return current+delta*(1-Math.exp(-lambda*dt));
+}
 function start(){deployed=true;document.getElementById('overlay').style.display='none';document.getElementById('deploy').style.display='none';document.getElementById('mode').textContent='COMBAT';}
 document.getElementById('start').onclick=start;document.getElementById('deploy').onclick=start;
 function updateCamera(dt){const yaw=heading+aimYaw;forward.set(Math.sin(yaw),0,-Math.cos(yaw));right.set(Math.cos(yaw),0,Math.sin(yaw));cameraTarget.copy(player.position).add(new THREE.Vector3(0,3.1,0));desiredCam.copy(player.position).addScaledVector(forward,-8.2).addScaledVector(right,2.05);desiredCam.y+=4.1;camera.position.lerp(desiredCam,1-Math.pow(.001,dt));camera.lookAt(cameraTarget.clone().addScaledVector(forward,5.2).add(new THREE.Vector3(0,.1,0)));}
@@ -112,15 +117,18 @@ const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Spac
 let mouseDown=false;renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')mouseDown=true});addEventListener('pointerup',()=>mouseDown=false);
 renderer.domElement.addEventListener('pointermove',e=>{if(mouseDown){aimYaw-=e.movementX*.003;heading+=e.movementY*.001;heading=THREE.MathUtils.clamp(heading,-.7,.7)}});
 function gamepad(dt){const pads=navigator.getGamepads?.()||[];const p=[...pads].find(Boolean);if(!p)return;moveInput={x:Math.abs(p.axes[0]||0)>.14?p.axes[0]:moveInput.x,y:Math.abs(p.axes[1]||0)>.14?p.axes[1]:moveInput.y};if(Math.abs(p.axes[2]||0)>.14)aimYaw-=p.axes[2]*dt*2.1;if(Math.abs(p.axes[3]||0)>.14)heading+=p.axes[3]*dt*.7;if((p.buttons[7]?.value||0)>.2||p.buttons[0]?.pressed)firing=true;else if(p.buttons.length)firing=false;}
-function update(dt,t){if(!deployed)return;gamepad(dt);
+
+
+
+function update(dt,t){if(!deployed)return;gamepad(dt);aimYaw-=lookInput.x*dt*2.0;heading=THREE.MathUtils.clamp(heading+lookInput.y*dt*.8,-.65,.65);
  let mx=moveInput.x+(keys.KeyD?1:0)-(keys.KeyA?1:0),my=moveInput.y+(keys.KeyS?1:0)-(keys.KeyW?1:0);
  const yaw=heading+aimYaw;forward.set(Math.sin(yaw),0,-Math.cos(yaw));right.set(Math.cos(yaw),0,Math.sin(yaw));
  const move=new THREE.Vector3().addScaledVector(right,mx).addScaledVector(forward,-my);if(move.length()>1)move.normalize();
  player.position.addScaledVector(move,dt*7.5);player.position.x=THREE.MathUtils.clamp(player.position.x,-92,92);player.position.z=THREE.MathUtils.clamp(player.position.z,-92,92);
- if(move.lengthSq()>.02)player.rotation.y=THREE.MathUtils.dampAngle(player.rotation.y,Math.atan2(move.x,-move.z),dt*5);
+ if(move.lengthSq()>.02)player.rotation.y=dampAngle(player.rotation.y,Math.atan2(move.x,-move.z),5,dt);
  player.position.y=Math.abs(Math.sin(t*8))*.035;
  // camera-relative right shoulder aim direction; rotate torso subtly toward aim
- player.rotation.y=THREE.MathUtils.dampAngle(player.rotation.y,yaw,dt*1.6);
+ player.rotation.y=dampAngle(player.rotation.y,yaw,1.6,dt);
  fireTimer-=dt;if((firing||keys.KeyF)&&fireTimer<=0){const muzzle=player.position.clone().add(new THREE.Vector3(0,3.45,0)).addScaledVector(forward,1.25).addScaledVector(right,.7);const target=camera.position.clone().addScaledVector(forward,80);projectile(muzzle,target,false);fireTimer=.17;}
  for(const en of enemies){if(!en.alive)continue;const m=en.mesh;en.phase+=dt;const toPlayer=new THREE.Vector3().subVectors(player.position,m.position);const dist=toPlayer.length();m.rotation.y=Math.atan2(toPlayer.x,-toPlayer.z);if(dist>11&&dist<55){m.position.addScaledVector(toPlayer.normalize(),dt*1.15);}else if(dist<9){m.position.addScaledVector(toPlayer.normalize(),-dt*.8);}
  en.fire-=dt;if(en.fire<=0&&dist<48){const origin=m.position.clone().add(new THREE.Vector3(0,3.1,0));const target=player.position.clone().add(new THREE.Vector3(0,2.3,0));projectile(origin,target,true);en.fire=2.4+Math.random()*1.3;}
