@@ -40,7 +40,7 @@
 <body>
 <div id="game"></div>
 <div id="hud">
- <div id="brand" class="panel">TITANFALL PROTOCOL <span style="color:#8caab5">/ 3D FIELD TEST / V8</span></div>
+ <div id="brand" class="panel">TITANFALL PROTOCOL <span style="color:#8caab5">/ 3D FIELD TEST / V9</span></div>
  <div id="mission" class="panel"><strong>OPERATION: DEAD SIGNAL</strong>ATLAS-7 / ASSAULT FRAME</div>
  <div id="status" class="panel">ARMOR <span id="armorText">100%</span><div class="bar"><i id="armorBar"></i></div><div id="enemyCount">HOSTILES: 5</div></div>
  <div id="reticle"></div>
@@ -48,8 +48,8 @@
   <div id="readout" class="panel">FRAME: <b>ATLAS-7</b><br>WEAPON: <b>DUAL AUTOCANNON</b><br>MODE: <b id="mode">STANDBY</b></div>
   <div id="controls"><div class="control" id="move">MOVE</div><div class="control" id="look">AIM</div><div class="control" id="fire">FIRE</div></div>
  </div>
- <div id="buildtag" style="position:fixed;top:8px;right:10px;z-index:20;color:#d8f4ff;font:10px monospace;letter-spacing:1px;opacity:.8;pointer-events:none">CAMERA FOLLOW TEST V8</div>
-<div id="hint">LEFT STICK / WASD: MOVE · RIGHT STICK / MOUSE: AIM · RT / FIRE: SHOOT</div>
+ <div id="buildtag" style="position:fixed;top:8px;right:10px;z-index:20;color:#d8f4ff;font:10px monospace;letter-spacing:1px;opacity:.8;pointer-events:none">CAMERA-RELATIVE CONTROLS V9</div>
+<div id="hint">LEFT: CAMERA-RELATIVE MOVE · RIGHT: TURN / AIM · FIRE: SHOOT</div>
  <button id="deploy">DEPLOY MECH</button>
 </div>
 <div id="overlay"><div class="card"><h1>TITANFALL<br>PROTOCOL</h1><p>THIRD-PERSON COMBAT SIMULATION<br>OPERATION: DEAD SIGNAL</p><p>Deploy Atlas-7 and eliminate the hostile frames. This is a real-time 3D field test; terrain, structures, mechs and projectiles are rendered in 3D.</p><button id="start">INITIALIZE SYSTEMS</button></div></div>
@@ -115,7 +115,9 @@ document.getElementById('start').onclick=start;document.getElementById('deploy')
 function updateCamera(dt){
   // Stable third-person follow camera: its position is tied to Atlas-7,
   // with a modest right-shoulder offset. No independent orbiting.
-  const yaw=player.rotation.y;
+  // The camera follows the aim direction, while the mech body can turn
+  // independently toward its movement direction.
+  const yaw=aimYaw;
   camForward.set(Math.sin(yaw),0,-Math.cos(yaw));
   camRight.set(Math.cos(yaw),0,Math.sin(yaw));
 
@@ -137,13 +139,40 @@ function updateCamera(dt){
   // Keep the view aimed at the mech, not at a distant point that makes
   // small aim inputs swing the whole camera dramatically.
   const lookPoint=cameraTarget.clone();
-  lookPoint.x += Math.sin(aimYaw)*3.5;
+  lookPoint.x += Math.sin(aimYaw)*5.0;
   lookPoint.y += Math.sin(heading)*2.0;
-  lookPoint.z -= Math.cos(aimYaw)*3.5;
+  lookPoint.z -= Math.cos(aimYaw)*5.0;
   camera.lookAt(lookPoint);
 }
-function setStick(el,key){let active=null,origin=null;el.addEventListener('pointerdown',e=>{active=e.pointerId;origin={x:e.clientX,y:e.clientY};el.setPointerCapture(active);});el.addEventListener('pointermove',e=>{if(active!==e.pointerId)return;const dx=e.clientX-origin.x,dy=e.clientY-origin.y;const v={x:THREE.MathUtils.clamp(dx/38,-1,1),y:THREE.MathUtils.clamp(dy/38,-1,1)};if(key==='move')moveInput=v;else lookInput=v;});const end=e=>{if(active!==e.pointerId)return;active=null;if(key==='move')moveInput={x:0,y:0};else lookInput={x:0,y:0};};el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);}
+function setStick(el,key){
+ let active=null,origin=null;
+ const reset=()=>{
+  active=null;
+  if(key==='move') moveInput={x:0,y:0};
+  else lookInput={x:0,y:0};
+ };
+ el.addEventListener('pointerdown',e=>{
+  if(active!==null)return;
+  active=e.pointerId;
+  origin={x:e.clientX,y:e.clientY};
+  try{el.setPointerCapture(active);}catch(_){}
+ });
+ el.addEventListener('pointermove',e=>{
+  if(active!==e.pointerId||!origin)return;
+  const dx=e.clientX-origin.x,dy=e.clientY-origin.y;
+  // A slightly shorter throw makes the small mobile controls more responsive.
+  const v={x:THREE.MathUtils.clamp(dx/30,-1,1),y:THREE.MathUtils.clamp(dy/30,-1,1)};
+  if(key==='move')moveInput=v;
+  else lookInput=v;
+ });
+ const end=e=>{if(active===e.pointerId)reset();};
+ el.addEventListener('pointerup',end);
+ el.addEventListener('pointercancel',end);
+ el.addEventListener('lostpointercapture',reset);
+}
+
 setStick(document.getElementById('move'),'move');setStick(document.getElementById('look'),'look');
+addEventListener('blur',()=>{moveInput={x:0,y:0};lookInput={x:0,y:0};});
 let firing=false;const fireBtn=document.getElementById('fire');fireBtn.addEventListener('pointerdown',e=>{firing=true;fireBtn.setPointerCapture(e.pointerId)});['pointerup','pointercancel','pointerleave'].forEach(ev=>fireBtn.addEventListener(ev,()=>firing=false));
 const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space')firing=true;});addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='Space')firing=false;});
 let mouseDown=false;renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')mouseDown=true});addEventListener('pointerup',()=>mouseDown=false);
