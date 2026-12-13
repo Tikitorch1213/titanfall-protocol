@@ -48,7 +48,8 @@
   <div id="readout" class="panel">FRAME: <b>ATLAS-7</b><br>WEAPON: <b>DUAL AUTOCANNON</b><br>MODE: <b id="mode">STANDBY</b></div>
   <div id="controls"><div class="control" id="move">MOVE</div><div class="control" id="look">AIM</div><div class="control" id="fire">FIRE</div></div>
  </div>
- <div id="hint">LEFT STICK / WASD: MOVE · RIGHT STICK / MOUSE: AIM · RT / FIRE: SHOOT</div>
+ <div id="buildtag" style="position:fixed;top:8px;right:10px;z-index:20;color:#d8f4ff;font:10px monospace;letter-spacing:1px;opacity:.8;pointer-events:none">CAMERA TEST V7</div>
+<div id="hint">LEFT STICK / WASD: MOVE · RIGHT STICK / MOUSE: AIM · RT / FIRE: SHOOT</div>
  <button id="deploy">DEPLOY MECH</button>
 </div>
 <div id="overlay"><div class="card"><h1>TITANFALL<br>PROTOCOL</h1><p>THIRD-PERSON COMBAT SIMULATION<br>OPERATION: DEAD SIGNAL</p><p>Deploy Atlas-7 and eliminate the hostile frames. This is a real-time 3D field test; terrain, structures, mechs and projectiles are rendered in 3D.</p><button id="start">INITIALIZE SYSTEMS</button></div></div>
@@ -112,14 +113,17 @@ function start(){deployed=true;document.getElementById('overlay').style.display=
 document.getElementById('start').onclick=start;document.getElementById('deploy').onclick=start;
 function updateCamera(dt){
  // Spring-like over-the-right-shoulder camera, anchored to the mech's world position.
- cameraForward.set(Math.sin(aimYaw),0,-Math.cos(aimYaw));
- cameraRight.set(Math.cos(aimYaw),0,Math.sin(aimYaw));
- cameraTarget.copy(player.position).add(new THREE.Vector3(0,3.15,0));
- desiredCam.copy(player.position).addScaledVector(cameraForward,-8.6).addScaledVector(cameraRight,2.35);
- desiredCam.y+=4.15;
- camera.position.lerp(desiredCam,1-Math.exp(-5.5*dt));
+ // Camera boom is attached to the mech's heading, so it visibly travels and turns with Atlas-7.
+ const bodyYaw=player.rotation.y;
+ cameraForward.set(Math.sin(bodyYaw),0,-Math.cos(bodyYaw));
+ cameraRight.set(Math.cos(bodyYaw),0,Math.sin(bodyYaw));
+ cameraTarget.copy(player.position).add(new THREE.Vector3(0,3.0,0));
+ desiredCam.copy(player.position).addScaledVector(cameraForward,-9.5).addScaledVector(cameraRight,3.0);
+ desiredCam.y+=4.6;
+ // Stronger follow response, with a little spring lag for a heavy cinematic feel.
+ camera.position.lerp(desiredCam,1-Math.exp(-8.0*dt));
  aimDirection.set(Math.sin(aimYaw)*Math.cos(heading),Math.sin(heading),-Math.cos(aimYaw)*Math.cos(heading)).normalize();
- const lookPoint=player.position.clone().add(new THREE.Vector3(0,3.0,0)).addScaledVector(aimDirection,18);
+ const lookPoint=player.position.clone().add(new THREE.Vector3(0,3.0,0)).addScaledVector(aimDirection,22);
  camera.lookAt(lookPoint);
 }
 function setStick(el,key){let active=null,origin=null;el.addEventListener('pointerdown',e=>{active=e.pointerId;origin={x:e.clientX,y:e.clientY};el.setPointerCapture(active);});el.addEventListener('pointermove',e=>{if(active!==e.pointerId)return;const dx=e.clientX-origin.x,dy=e.clientY-origin.y;const v={x:THREE.MathUtils.clamp(dx/38,-1,1),y:THREE.MathUtils.clamp(dy/38,-1,1)};if(key==='move')moveInput=v;else lookInput=v;});const end=e=>{if(active!==e.pointerId)return;active=null;if(key==='move')moveInput={x:0,y:0};else lookInput={x:0,y:0};};el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);}
