@@ -100,7 +100,8 @@ const buildings=[];
 for(let i=0;i<22;i++){const x=(Math.random()-.5)*100,z=(Math.random()-.5)*105;if(Math.abs(x)<9&&z> -18&&z<25)continue;const w=3+Math.random()*6,h=3+Math.random()*13,d=3+Math.random()*6;const b=box(scene,w,h,d,mat(i%3===0?0x394b52:0x59666a,.25,.8),x,h/2,z);box(scene,w*.75,.25,d*.75,dark,x,h+.13,z);buildings.push(b);}
 const shots=[],enemyShots=[];
 function projectile(from,to,hostile=false){const dir=new THREE.Vector3().subVectors(to,from).normalize();const mesh=new THREE.Mesh(new THREE.SphereGeometry(.13,8,8),hostile?redGlow:glow);mesh.position.copy(from);scene.add(mesh);(hostile?enemyShots:shots).push({mesh,dir,speed:hostile?25:65,life:2,hostile});}
-let deployed=false,armorHP=100,kills=0,fireTimer=0,heading=0,aimYaw=0,moveInput={x:0,y:0},lookInput={x:0,y:0},touches={},last=performance.now(),gameOver=false;
+let deployed=false,armorHP=100,kills=0,fireTimer=0,heading=.12,aimYaw=0,moveInput={x:0,y:0},lookInput={x:0,y:0},touches={},last=performance.now(),gameOver=false;
+const moveVelocity=new THREE.Vector3(),cameraForward=new THREE.Vector3(),cameraRight=new THREE.Vector3(),aimDirection=new THREE.Vector3();
 const cameraTarget=new THREE.Vector3(),desiredCam=new THREE.Vector3(),forward=new THREE.Vector3(),right=new THREE.Vector3(),clock=new THREE.Clock();
 // Three.js 0.160 has no MathUtils.dampAngle; use this local angle smoother.
 function dampAngle(current,target,lambda,dt){
@@ -109,27 +110,44 @@ function dampAngle(current,target,lambda,dt){
 }
 function start(){deployed=true;document.getElementById('overlay').style.display='none';document.getElementById('deploy').style.display='none';document.getElementById('mode').textContent='COMBAT';}
 document.getElementById('start').onclick=start;document.getElementById('deploy').onclick=start;
-function updateCamera(dt){const yaw=heading+aimYaw;forward.set(Math.sin(yaw),0,-Math.cos(yaw));right.set(Math.cos(yaw),0,Math.sin(yaw));cameraTarget.copy(player.position).add(new THREE.Vector3(0,3.1,0));desiredCam.copy(player.position).addScaledVector(forward,-8.2).addScaledVector(right,2.05);desiredCam.y+=4.1;camera.position.lerp(desiredCam,1-Math.pow(.001,dt));camera.lookAt(cameraTarget.clone().addScaledVector(forward,5.2).add(new THREE.Vector3(0,.1,0)));}
+function updateCamera(dt){
+ // Spring-like over-the-right-shoulder camera, anchored to the mech's world position.
+ cameraForward.set(Math.sin(aimYaw),0,-Math.cos(aimYaw));
+ cameraRight.set(Math.cos(aimYaw),0,Math.sin(aimYaw));
+ cameraTarget.copy(player.position).add(new THREE.Vector3(0,3.15,0));
+ desiredCam.copy(player.position).addScaledVector(cameraForward,-8.6).addScaledVector(cameraRight,2.35);
+ desiredCam.y+=4.15;
+ camera.position.lerp(desiredCam,1-Math.exp(-5.5*dt));
+ aimDirection.set(Math.sin(aimYaw)*Math.cos(heading),Math.sin(heading),-Math.cos(aimYaw)*Math.cos(heading)).normalize();
+ const lookPoint=player.position.clone().add(new THREE.Vector3(0,3.0,0)).addScaledVector(aimDirection,18);
+ camera.lookAt(lookPoint);
+}
 function setStick(el,key){let active=null,origin=null;el.addEventListener('pointerdown',e=>{active=e.pointerId;origin={x:e.clientX,y:e.clientY};el.setPointerCapture(active);});el.addEventListener('pointermove',e=>{if(active!==e.pointerId)return;const dx=e.clientX-origin.x,dy=e.clientY-origin.y;const v={x:THREE.MathUtils.clamp(dx/38,-1,1),y:THREE.MathUtils.clamp(dy/38,-1,1)};if(key==='move')moveInput=v;else lookInput=v;});const end=e=>{if(active!==e.pointerId)return;active=null;if(key==='move')moveInput={x:0,y:0};else lookInput={x:0,y:0};};el.addEventListener('pointerup',end);el.addEventListener('pointercancel',end);}
 setStick(document.getElementById('move'),'move');setStick(document.getElementById('look'),'look');
 let firing=false;const fireBtn=document.getElementById('fire');fireBtn.addEventListener('pointerdown',e=>{firing=true;fireBtn.setPointerCapture(e.pointerId)});['pointerup','pointercancel','pointerleave'].forEach(ev=>fireBtn.addEventListener(ev,()=>firing=false));
 const keys={};addEventListener('keydown',e=>{keys[e.code]=true;if(e.code==='Space')firing=true;});addEventListener('keyup',e=>{keys[e.code]=false;if(e.code==='Space')firing=false;});
 let mouseDown=false;renderer.domElement.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse')mouseDown=true});addEventListener('pointerup',()=>mouseDown=false);
-renderer.domElement.addEventListener('pointermove',e=>{if(mouseDown){aimYaw-=e.movementX*.003;heading+=e.movementY*.001;heading=THREE.MathUtils.clamp(heading,-.7,.7)}});
-function gamepad(dt){const pads=navigator.getGamepads?.()||[];const p=[...pads].find(Boolean);if(!p)return;moveInput={x:Math.abs(p.axes[0]||0)>.14?p.axes[0]:moveInput.x,y:Math.abs(p.axes[1]||0)>.14?p.axes[1]:moveInput.y};if(Math.abs(p.axes[2]||0)>.14)aimYaw-=p.axes[2]*dt*2.1;if(Math.abs(p.axes[3]||0)>.14)heading+=p.axes[3]*dt*.7;if((p.buttons[7]?.value||0)>.2||p.buttons[0]?.pressed)firing=true;else if(p.buttons.length)firing=false;}
+renderer.domElement.addEventListener('pointermove',e=>{if(mouseDown){aimYaw-=e.movementX*.003;heading=THREE.MathUtils.clamp(heading-e.movementY*.002,-.28,.58)}});
+function gamepad(dt){const pads=navigator.getGamepads?.()||[];const p=[...pads].find(Boolean);if(!p)return;moveInput={x:Math.abs(p.axes[0]||0)>.14?p.axes[0]:moveInput.x,y:Math.abs(p.axes[1]||0)>.14?p.axes[1]:moveInput.y};if(Math.abs(p.axes[2]||0)>.14)aimYaw-=p.axes[2]*dt*2.0;if(Math.abs(p.axes[3]||0)>.14)heading=THREE.MathUtils.clamp(heading-p.axes[3]*dt*.8,-.28,.58);if((p.buttons[7]?.value||0)>.2||p.buttons[0]?.pressed)firing=true;else if(p.buttons.length)firing=false;}
 
 
 
-function update(dt,t){if(!deployed)return;gamepad(dt);aimYaw-=lookInput.x*dt*2.0;heading=THREE.MathUtils.clamp(heading+lookInput.y*dt*.8,-.65,.65);
+function update(dt,t){if(!deployed)return;gamepad(dt);aimYaw-=lookInput.x*dt*2.0;heading=THREE.MathUtils.clamp(heading-lookInput.y*dt*.8,-.28,.58);
  let mx=moveInput.x+(keys.KeyD?1:0)-(keys.KeyA?1:0),my=moveInput.y+(keys.KeyS?1:0)-(keys.KeyW?1:0);
- const yaw=heading+aimYaw;forward.set(Math.sin(yaw),0,-Math.cos(yaw));right.set(Math.cos(yaw),0,Math.sin(yaw));
- const move=new THREE.Vector3().addScaledVector(right,mx).addScaledVector(forward,-my);if(move.length()>1)move.normalize();
- player.position.addScaledVector(move,dt*7.5);player.position.x=THREE.MathUtils.clamp(player.position.x,-92,92);player.position.z=THREE.MathUtils.clamp(player.position.z,-92,92);
- if(move.lengthSq()>.02)player.rotation.y=dampAngle(player.rotation.y,Math.atan2(move.x,-move.z),5,dt);
- player.position.y=Math.abs(Math.sin(t*8))*.035;
- // camera-relative right shoulder aim direction; rotate torso subtly toward aim
- player.rotation.y=dampAngle(player.rotation.y,yaw,1.6,dt);
- fireTimer-=dt;if((firing||keys.KeyF)&&fireTimer<=0){const muzzle=player.position.clone().add(new THREE.Vector3(0,3.45,0)).addScaledVector(forward,1.25).addScaledVector(right,.7);const target=camera.position.clone().addScaledVector(forward,80);projectile(muzzle,target,false);fireTimer=.17;}
+ cameraForward.set(Math.sin(aimYaw),0,-Math.cos(aimYaw));
+ cameraRight.set(Math.cos(aimYaw),0,Math.sin(aimYaw));
+ const move=new THREE.Vector3().addScaledVector(cameraRight,mx).addScaledVector(cameraForward,-my);
+ if(move.length()>1)move.normalize();
+ // Heavy-frame acceleration: build speed gradually, then coast and brake smoothly.
+ const maxSpeed=7.0,accel=move.lengthSq()>.001?13.5:9.5;
+ const desiredVelocity=move.multiplyScalar(maxSpeed);
+ moveVelocity.lerp(desiredVelocity,1-Math.exp(-accel*dt));
+ player.position.addScaledVector(moveVelocity,dt);
+ player.position.x=THREE.MathUtils.clamp(player.position.x,-92,92);player.position.z=THREE.MathUtils.clamp(player.position.z,-92,92);
+ if(moveVelocity.lengthSq()>.12)player.rotation.y=dampAngle(player.rotation.y,Math.atan2(moveVelocity.x,-moveVelocity.z),4.2,dt);
+ player.position.y=Math.abs(Math.sin(t*6.5))*Math.min(.055,moveVelocity.length()*.008);
+ aimDirection.set(Math.sin(aimYaw)*Math.cos(heading),Math.sin(heading),-Math.cos(aimYaw)*Math.cos(heading)).normalize();
+ fireTimer-=dt;if((firing||keys.KeyF)&&fireTimer<=0){const muzzle=player.position.clone().add(new THREE.Vector3(0,3.45,0)).addScaledVector(cameraForward,1.25).addScaledVector(cameraRight,.7);const target=camera.position.clone().addScaledVector(aimDirection,80);projectile(muzzle,target,false);fireTimer=.17;}
  for(const en of enemies){if(!en.alive)continue;const m=en.mesh;en.phase+=dt;const toPlayer=new THREE.Vector3().subVectors(player.position,m.position);const dist=toPlayer.length();m.rotation.y=Math.atan2(toPlayer.x,-toPlayer.z);if(dist>11&&dist<55){m.position.addScaledVector(toPlayer.normalize(),dt*1.15);}else if(dist<9){m.position.addScaledVector(toPlayer.normalize(),-dt*.8);}
  en.fire-=dt;if(en.fire<=0&&dist<48){const origin=m.position.clone().add(new THREE.Vector3(0,3.1,0));const target=player.position.clone().add(new THREE.Vector3(0,2.3,0));projectile(origin,target,true);en.fire=2.4+Math.random()*1.3;}
  }
